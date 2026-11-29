@@ -29,7 +29,7 @@
     hear: '<svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v14l-4-2.5-3 2-3-2L5 20V6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9h6M9 12.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>',
   };
-  const FEED_IC = { ny_sak: ["doc", "blue"], innstilling: ["gavel", "violet"], vedtak: ["check", "green"], spm: ["ask", "amber"], svar: ["reply", "green"], regjeringen: ["gov", ""], ekstern_horing: ["hear", "violet"], stortinget: ["gov", "blue"] };
+  const FEED_IC = { ny_sak: ["doc", "blue"], innstilling: ["gavel", "violet"], vedtak: ["check", "green"], spm: ["ask", "amber"], svar: ["reply", "green"], regjeringen: ["gov", ""], ekstern_horing: ["hear", "violet"], stortinget: ["gov", "blue"], offshore: ["gov", "amber"] };
 
   // ---------- Hjelpere ----------
   const $ = (s, el = document) => el.querySelector(s);
@@ -347,16 +347,17 @@
   function viewRegjeringen() {
     const u = ui.reg;
     main.innerHTML = `
-      <div class="page-head"><div><h1>Regjeringen</h1><p>Nyheter og statsrådens program fra Energidepartementet, og aktuelt fra Stortinget.</p></div></div>
+      <div class="page-head"><div><h1>Nyheter</h1><p>Nyheter og statsrådens program fra Energidepartementet, aktuelt fra Stortinget og olje- og gassnyheter fra Offshore Norge.</p></div></div>
       <div class="toolbar">${searchBox("rq", u.q, "Søk i nyheter …")}<div id="rSeg"></div></div>
       <section class="panel flush"><ul class="feed" id="rList"></ul></section>`;
     const render = () => {
       const q = norm(u.q).trim();
-      const base = D.nyheter.filter((n) => !q || norm(n.tittel + " " + n.beskrivelse).includes(q));
+      const base = D.nyheter.filter((n) => stromOK(n) && (!q || norm(n.tittel + " " + n.beskrivelse).includes(q)));
       const c = (k) => base.filter((n) => !k || n.kategori === k).length;
-      $("#rSeg").innerHTML = seg("rS", [["nyhet", "Energidepartementet", c("nyhet")], ["stortinget", "Stortinget", c("stortinget")], ["kalender", "Statsrådens program", c("kalender")], ["", "Alt", c("")]], u.kat);
+      $("#rSeg").innerHTML = seg("rS", [["nyhet", "Energidepartementet", c("nyhet")], ["stortinget", "Stortinget", c("stortinget")], ["offshore", "Offshore Norge", c("offshore")], ["kalender", "Statsrådens program", c("kalender")], ["", "Alt", c("")]], u.kat);
       const list = base.filter((n) => !u.kat || n.kategori === u.kat);
-      $("#rList").innerHTML = list.length ? list.map((n) => `<li class="clickable" data-href="${esc(n.url)}" data-ext="1"><span class="ic ${n.kategori === "kalender" ? "green" : n.kategori === "stortinget" ? "blue" : ""}">${n.kategori === "kalender" ? I.clock : I.gov}</span><div><div class="lbl"><b>${n.kategori === "kalender" ? "Program" : n.kategori === "stortinget" ? "Stortinget" : "Energidepartementet"}</b><span>${esc(fmt(n.dato, true))}${fmtTime(n.dato) ? ` kl. ${fmtTime(n.dato)}` : ""}</span></div><a class="t" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.tittel)}</a>${n.beskrivelse ? `<div class="m">${esc(n.beskrivelse.slice(0, 240))}</div>` : ""}</div></li>`).join("") : `<li>${empty("Ingen treff")}</li>`;
+      const KAT = { kalender: ["Program", "green"], stortinget: ["Stortinget", "blue"], offshore: ["Offshore Norge", "amber"] };
+      $("#rList").innerHTML = list.length ? list.map((n) => { const [kl, kc] = KAT[n.kategori] || ["Energidepartementet", ""]; return `<li class="clickable" data-href="${esc(n.url)}" data-ext="1"><span class="ic ${kc}">${n.kategori === "kalender" ? I.clock : I.gov}</span><div><div class="lbl"><b>${kl}</b><span>${esc(fmt(n.dato, true))}${fmtTime(n.dato) ? ` kl. ${fmtTime(n.dato)}` : ""}</span></div><a class="t" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.tittel)}</a>${n.beskrivelse ? `<div class="m">${esc(n.beskrivelse.slice(0, 240))}</div>` : ""}</div></li>`; }).join("") : `<li>${empty("Ingen treff")}</li>`;
       $("#rS").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { u.kat = b.dataset.v; save(); render(); } });
     };
     $("#rq").addEventListener("input", debounce((e) => { u.q = e.target.value; save(); render(); }));
@@ -654,7 +655,7 @@
   function footer() {
     const k = Object.entries(D.kilder);
     $("#foot").innerHTML = `<details><summary>Om siden og datakildene</summary>
-      <p>Data hentes automatisk fra <a href="https://data.stortinget.no" target="_blank" rel="noopener">Stortingets åpne data</a>, Stortingets RSS-feeder (ubesvarte spørsmål og hovedtema Energi) , <a href="https://www.regjeringen.no/no/dokument/hoyringar/id1763/" target="_blank" rel="noopener">regjeringen.no</a> (nyheter og høringer fra Energidepartementet, og høringer om petroleum fra alle departementer), <a href="https://www.miljodirektoratet.no/hoeringer/" target="_blank" rel="noopener">Miljødirektoratets høringer</a> (olje og gass, energi og klima) og konsekvensutredninger fra <a href="https://www.equinor.com/no/baerekraft/konsekvensutredninger" target="_blank" rel="noopener">Equinor</a>, <a href="https://akerbp.com/var-virksomhet/" target="_blank" rel="noopener">Aker BP</a> og <a href="https://varenergi.no/no/var-virksomhet/konsekvensutredninger/" target="_blank" rel="noopener">Vår Energi</a>. Høringsfrister fra regjeringen.no står bare på selve høringssiden. Saker regnes som energisaker når de er merket med energitema av Stortinget, eller tittelen inneholder energirelaterte ord. Sist oppdatert ${esc(fmt(D.generert, true))} kl. ${esc(fmtTime(D.generert))}.</p>
+      <p>Data hentes automatisk fra <a href="https://data.stortinget.no" target="_blank" rel="noopener">Stortingets åpne data</a>, Stortingets RSS-feeder (ubesvarte spørsmål og hovedtema Energi) , <a href="https://www.regjeringen.no/no/dokument/hoyringar/id1763/" target="_blank" rel="noopener">regjeringen.no</a> (nyheter og høringer fra Energidepartementet, og høringer om petroleum fra alle departementer), <a href="https://www.miljodirektoratet.no/hoeringer/" target="_blank" rel="noopener">Miljødirektoratets høringer</a> (olje og gass, energi og klima) og konsekvensutredninger fra <a href="https://www.equinor.com/no/baerekraft/konsekvensutredninger" target="_blank" rel="noopener">Equinor</a>, <a href="https://akerbp.com/var-virksomhet/" target="_blank" rel="noopener">Aker BP</a> og <a href="https://varenergi.no/no/var-virksomhet/konsekvensutredninger/" target="_blank" rel="noopener">Vår Energi</a>, og nyheter fra <a href="https://www.offshorenorge.no/" target="_blank" rel="noopener">Offshore Norge</a> som handler om olje, gass, petroleum, brønner eller sokkelen. Høringsfrister fra regjeringen.no står bare på selve høringssiden. Saker regnes som energisaker når de er merket med energitema av Stortinget, eller tittelen inneholder energirelaterte ord. Sist oppdatert ${esc(fmt(D.generert, true))} kl. ${esc(fmtTime(D.generert))}.</p>
       <ul>${k.map(([n, v]) => `<li><span class="${v.ok ? "ok" : "err"}">${v.ok ? "✓" : "✗"}</span> ${esc(n)}${v.ok ? (v.antall !== null ? ` – ${v.antall}` : "") : ` – feil: ${esc(v.feil)}`}</li>`).join("")}</ul>
       <p>Abonner på nye hendelser med <a href="feed.xml">RSS-feeden</a>.</p></details>`;
   }

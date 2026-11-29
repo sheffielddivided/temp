@@ -127,3 +127,12 @@ def test_eksterne_horinger_hjelpere():
     assert not F.PETROLEUM_RE.search("Kunstig intelligens i høyere utdanning")
     assert "Kjernekraft" in F.tema_for("planer om nytt kjernekraftverk i Helsinki")
     assert "Vannkraft" not in F.tema_for("planer om nytt kjernekraftverk i Helsinki")
+
+
+def test_offshore_norge_filter():
+    assert F.offshore_relevant("Masterstudenter etterlyser grep for billigere brønnplugging", "")
+    assert F.offshore_relevant("100 felt på norsk sokkel", None)
+    assert F.offshore_relevant("Statsbudsjettet", "Olje- og gassnæringen bidrar med store inntekter")
+    assert F.offshore_relevant("Første reaksjon på budsjettet", "petroleumsnæringen brukes som salderingspost")
+    assert not F.offshore_relevant("Her er Offshore Norges nye styre", "Nytt styre etter generalforsamlingen")
+    assert not F.offshore_relevant("Delte kunnskap om havvind og miljø", "")
