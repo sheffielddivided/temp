@@ -49,6 +49,7 @@ API = "https://data.stortinget.no/eksport"
 ST = "https://www.stortinget.no"
 ST_RSS = ST + "/no/Stottemeny/RSS"
 REG_RSS = "https://www.regjeringen.no/no/rss/Rss/2581966/"
+OFFSHORE_RSS = "https://www.offshorenorge.no/rss/rss-nyheter/"
 REG_OWNER = "750"  # Energidepartementet
 
 KOMITE = "ENERGI"
@@ -722,6 +723,26 @@ def fetch_st_aktuelt() -> list[dict]:
     return out
 
 
+# Offshore Norge: feeden har alt fra organisasjonen (styre, ansettelser, yrkesmesser …),
+# så bare saker som nevner olje, gass, petroleum, brønn eller sokkel tas med.
+OFFSHORE_RE = re.compile(r"olje|gass|petroleum|brønn|sokkel", re.I)
+OFFSHORE_DAGER = 365
+
+
+def offshore_relevant(tittel: str | None, beskrivelse: str | None) -> bool:
+    return bool(OFFSHORE_RE.search(f"{tittel or ''} {beskrivelse or ''}"))
+
+
+def fetch_offshore_norge() -> list[dict]:
+    grense = (dt.date.today() - dt.timedelta(days=OFFSHORE_DAGER)).isoformat()
+    out = []
+    for it in parse_rss(get(OFFSHORE_RSS)):
+        if it["date"] and it["date"][:10] >= grense and offshore_relevant(it["title"], it["description"]):
+            out.append({"tittel": it["title"], "url": it["link"], "dato": it["date"], "beskrivelse": it["description"],
+                        "kategori": "offshore", "tema": tema_for(it["title"], it["description"])})
+    return out
+
+
 def fetch_vedtak() -> dict[int, dict]:
     """Stortingsvedtak per sak-id (lenke til vedtaket og dato)."""
     out = {}
@@ -809,6 +830,9 @@ def build_aktivitet(saker, sporsmal, nyheter, eksterne=()) -> list[dict]:
         if n["kategori"] == "stortinget" and n["dato"] and not re.match(r"Uke \d+ på Stortinget", n["tittel"]):
             akt.append({"dato": n["dato"], "type": "stortinget", "label": "Stortinget", "tittel": n["tittel"], "url": n["url"],
                         "meta": (n.get("beskrivelse") or "")[:200] or None, "energi": True, "tema": []})
+        if n["kategori"] == "offshore" and n["dato"]:
+            akt.append({"dato": n["dato"], "type": "offshore", "label": "Offshore Norge", "tittel": n["tittel"], "url": n["url"],
+                        "meta": (n.get("beskrivelse") or "")[:200] or None, "energi": True, "tema": n.get("tema", [])})
         if n["kategori"] == "nyhet" and n["dato"]:
             akt.append({"dato": n["dato"], "type": "regjeringen", "label": "Regjeringen", "tittel": n["tittel"], "url": n["url"], "meta": n["beskrivelse"][:200], "energi": True, "tema": []})
     for h in eksterne:
@@ -899,6 +923,7 @@ def main() -> int:
         print(f"{'✓' if v['ok'] else '✗'} {k}: {v.get('antall', v.get('feil'))}")
     eksterne = sorted(reg_h + mdir_h + op_ku, key=lambda h: h.get("publisert") or "", reverse=True)
     st_aktuelt = run("Stortinget RSS: aktuelt", fetch_st_aktuelt, [n for n in prev.get("nyheter", []) if n.get("kategori") == "stortinget"])
+    offshore = run("Offshore Norge: nyheter", fetch_offshore_norge, [n for n in prev.get("nyheter", []) if n.get("kategori") == "offshore"])
     nyheter = sorted(nyheter + st_aktuelt, key=lambda n: n.get("dato") or "", reverse=True)
     vedtak = run("Stortinget RSS: stortingsvedtak", fetch_vedtak, {})
     for s_ in saker:
@@ -928,10 +953,10 @@ def main() -> int:
         "sporsmal": spm,
         "horinger": horinger,
         "dagsorden": dagsorden,
-        "nyheter": nyheter[:160],
+        "nyheter": sorted(nyheter[:160] + offshore[:80], key=lambda n: n.get("dato") or "", reverse=True),
         "eksterne_horinger": eksterne,
         "kalender": build_kalender(saker, horinger, dagsorden, nyheter, eksterne),
-        "aktivitet": build_aktivitet(saker, spm, nyheter, eksterne),
+        "aktivitet": build_aktivitet(saker, spm, nyheter + offshore, eksterne),
     }
     pers_changed = False
     # Profilkort: indeks + én fil per person (lastes først når et navn klikkes)

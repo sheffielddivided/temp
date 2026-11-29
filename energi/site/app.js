@@ -29,7 +29,7 @@
     hear: '<svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v14l-4-2.5-3 2-3-2L5 20V6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9h6M9 12.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>',
   };
-  const FEED_IC = { ny_sak: ["doc", "blue"], innstilling: ["gavel", "violet"], vedtak: ["check", "green"], spm: ["ask", "amber"], svar: ["reply", "green"], regjeringen: ["gov", ""], ekstern_horing: ["hear", "violet"], stortinget: ["gov", "blue"] };
+  const FEED_IC = { ny_sak: ["doc", "blue"], innstilling: ["gavel", "violet"], vedtak: ["check", "green"], spm: ["ask", "amber"], svar: ["reply", "green"], regjeringen: ["gov", ""], ekstern_horing: ["hear", "violet"], stortinget: ["gov", "blue"], offshore: ["gov", "amber"] };
 
   // ---------- Hjelpere ----------
   const $ = (s, el = document) => el.querySelector(s);
@@ -80,6 +80,7 @@
   let D = null;
   const ui = Object.assign({
     scope: "energi",            // energi | alle
+    utenStrom: false,           // skjul saker med tema «Strøm og nett»
     sesjon: "alle",             // alle | cur | prev
     saker: { q: "", fase: "aktive", tema: "", dok: "", sort: "nyeste" },
     spm: { q: "", type: "", status: "", parti: "", andre: false, limit: 40 },
@@ -104,8 +105,11 @@
 
   // ---------- Utvalg ----------
   const inSession = (x) => ui.sesjon === "alle" || !x.sesjon || (ui.sesjon === "cur" ? x.sesjon === D.sesjon : x.sesjon !== D.sesjon);
-  const sakScope = (s) => ui.scope === "alle" || s.energi;
-  const spmScope = (q) => q.energiminister || ui.spm.andre;
+  const STROM = "Strøm og nett";
+  const temaOf = (x) => x.tema || D.sakById.get(x.sak_id)?.tema || D.spmById.get(x.spm_id)?.tema || [];
+  const stromOK = (x) => !ui.utenStrom || !temaOf(x).includes(STROM);
+  const sakScope = (s) => (ui.scope === "alle" || s.energi) && stromOK(s);
+  const spmScope = (q) => (q.energiminister || ui.spm.andre) && stromOK(q);
   const nextDate = (s) => {
     const d = s.datoer || {};
     return ["horingsfrist", "innstillingsfrist", "planlagt"].map((k) => [k, d[k]]).filter(([, v]) => v && v >= TODAY).sort((a, b) => a[1].localeCompare(b[1]))[0];
@@ -113,7 +117,8 @@
   const NEXT_LBL = { horingsfrist: "Høringsfrist", innstillingsfrist: "Innstillingsfrist", planlagt: "Behandles" };
 
   // ---------- Komponenter ----------
-  const scopeSwitch = (id = "scopeSw") => `<label class="switch" title="Vis også klima- og miljøsaker i Energi- og miljøkomiteen"><input type="checkbox" id="${id}" ${ui.scope === "alle" ? "checked" : ""}>Ta med klima og miljø</label>`;
+  const stromSwitch = () => `<label class="switch" title="Skjul saker, spørsmål og høringer med tema «Strøm og nett»"><input type="checkbox" id="stromSw" ${ui.utenStrom ? "checked" : ""}>Skjul strøm og nett</label>`;
+  const scopeSwitch = (id = "scopeSw") => `<div class="switches">${stromSwitch()}<label class="switch" title="Vis også klima- og miljøsaker i Energi- og miljøkomiteen"><input type="checkbox" id="${id}" ${ui.scope === "alle" ? "checked" : ""}>Ta med klima og miljø</label></div>`;
   const sesjonSel = () => `<select class="sel" id="sesSel" aria-label="Sesjon">
       <option value="alle" ${ui.sesjon === "alle" ? "selected" : ""}>Begge sesjoner</option>
       <option value="cur" ${ui.sesjon === "cur" ? "selected" : ""}>${esc(D.sesjon)}</option>
@@ -183,11 +188,11 @@
     const saker = D.saker.filter(sakScope);
     const aktive = saker.filter((s) => s.fase >= 0 && s.fase < 4);
     const beh = saker.filter((s) => s.fase === 4 && s.sesjon === D.sesjon);
-    const spm = D.sporsmal.filter((q) => q.energiminister && (q.sesjon === D.sesjon || !q.sesjon));
+    const spm = D.sporsmal.filter((q) => q.energiminister && stromOK(q) && (q.sesjon === D.sesjon || !q.sesjon));
     const venter = spm.filter((q) => q.status === "venter");
     const in14 = dayKey(new Date(today.getTime() + 14 * 864e5));
-    const kal = D.kalender.filter((c) => (ui.scope === "alle" || c.energi) && c.dato.slice(0, 10) <= in14);
-    const akt = D.aktivitet.filter((a) => ui.scope === "alle" || a.energi);
+    const kal = D.kalender.filter((c) => (ui.scope === "alle" || c.energi) && stromOK(c) && c.dato.slice(0, 10) <= in14);
+    const akt = D.aktivitet.filter((a) => (ui.scope === "alle" || a.energi) && stromOK(a));
     const nyh = D.nyheter.filter((n) => n.kategori === "nyhet").slice(0, 4);
     const fail = Object.entries(D.kilder).filter(([, v]) => !v.ok);
     const apneHor = D.hor.filter((h) => horScope(h) && h.frist && h.frist >= TODAY).sort((a, b) => a.frist.localeCompare(b.frist));
@@ -269,7 +274,7 @@
     const u = ui.spm;
     main.innerHTML = `
       <div class="page-head"><div><h1>Spørsmål</h1><p>Skriftlige spørsmål, spørretimen og interpellasjoner til energiministeren.</p></div>
-        <label class="switch"><input type="checkbox" id="andreSw" ${u.andre ? "checked" : ""}>Energispørsmål til andre statsråder</label></div>
+        <div class="switches">${stromSwitch()}<label class="switch"><input type="checkbox" id="andreSw" ${u.andre ? "checked" : ""}>Energispørsmål til andre statsråder</label></div></div>
       <div class="layout-side">
         <div>
           <div class="toolbar">${searchBox("qq", u.q, "Søk i spørsmål eller representant …")}${sesjonSel()}</div>
@@ -317,6 +322,7 @@
     $("#qq").addEventListener("input", debounce((e) => { u.q = e.target.value; u.limit = 40; save(); render(); }));
     $("#sesSel").addEventListener("change", (e) => { ui.sesjon = e.target.value; save(); render(); });
     $("#andreSw").addEventListener("change", (e) => { u.andre = e.target.checked; save(); render(); });
+    bindStrom(render);
     $("#qMore").addEventListener("click", () => { u.limit += 40; render(); });
     render();
   }
@@ -328,7 +334,7 @@
       <div id="kSeg" style="margin-bottom:12px"></div>
       <section class="panel flush" id="kList"></section>`;
     const render = () => {
-      const base = D.kalender.filter((c) => ui.scope === "alle" || c.energi);
+      const base = D.kalender.filter((c) => (ui.scope === "alle" || c.energi) && stromOK(c));
       const n = (t) => base.filter((c) => !t || c.type === t).length;
       $("#kSeg").innerHTML = seg("kS", [["", "Alt", n("")], ["horing", "Høringer", n("horing")], ["frist", "Frister", n("frist")], ["plenum", "Stortinget", n("plenum")], ["minister", "Statsråden", n("minister")]], u.type);
       $("#kList").innerHTML = calDays(base.filter((c) => !u.type || c.type === u.type));
@@ -341,16 +347,17 @@
   function viewRegjeringen() {
     const u = ui.reg;
     main.innerHTML = `
-      <div class="page-head"><div><h1>Regjeringen</h1><p>Nyheter og statsrådens program fra Energidepartementet, og aktuelt fra Stortinget.</p></div></div>
+      <div class="page-head"><div><h1>Nyheter</h1><p>Nyheter og statsrådens program fra Energidepartementet, aktuelt fra Stortinget og olje- og gassnyheter fra Offshore Norge.</p></div></div>
       <div class="toolbar">${searchBox("rq", u.q, "Søk i nyheter …")}<div id="rSeg"></div></div>
       <section class="panel flush"><ul class="feed" id="rList"></ul></section>`;
     const render = () => {
       const q = norm(u.q).trim();
-      const base = D.nyheter.filter((n) => !q || norm(n.tittel + " " + n.beskrivelse).includes(q));
+      const base = D.nyheter.filter((n) => stromOK(n) && (!q || norm(n.tittel + " " + n.beskrivelse).includes(q)));
       const c = (k) => base.filter((n) => !k || n.kategori === k).length;
-      $("#rSeg").innerHTML = seg("rS", [["nyhet", "Energidepartementet", c("nyhet")], ["stortinget", "Stortinget", c("stortinget")], ["kalender", "Statsrådens program", c("kalender")], ["", "Alt", c("")]], u.kat);
+      $("#rSeg").innerHTML = seg("rS", [["nyhet", "Energidepartementet", c("nyhet")], ["stortinget", "Stortinget", c("stortinget")], ["offshore", "Offshore Norge", c("offshore")], ["kalender", "Statsrådens program", c("kalender")], ["", "Alt", c("")]], u.kat);
       const list = base.filter((n) => !u.kat || n.kategori === u.kat);
-      $("#rList").innerHTML = list.length ? list.map((n) => `<li class="clickable" data-href="${esc(n.url)}" data-ext="1"><span class="ic ${n.kategori === "kalender" ? "green" : n.kategori === "stortinget" ? "blue" : ""}">${n.kategori === "kalender" ? I.clock : I.gov}</span><div><div class="lbl"><b>${n.kategori === "kalender" ? "Program" : n.kategori === "stortinget" ? "Stortinget" : "Energidepartementet"}</b><span>${esc(fmt(n.dato, true))}${fmtTime(n.dato) ? ` kl. ${fmtTime(n.dato)}` : ""}</span></div><a class="t" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.tittel)}</a>${n.beskrivelse ? `<div class="m">${esc(n.beskrivelse.slice(0, 240))}</div>` : ""}</div></li>`).join("") : `<li>${empty("Ingen treff")}</li>`;
+      const KAT = { kalender: ["Program", "green"], stortinget: ["Stortinget", "blue"], offshore: ["Offshore Norge", "amber"] };
+      $("#rList").innerHTML = list.length ? list.map((n) => { const [kl, kc] = KAT[n.kategori] || ["Energidepartementet", ""]; return `<li class="clickable" data-href="${esc(n.url)}" data-ext="1"><span class="ic ${kc}">${n.kategori === "kalender" ? I.clock : I.gov}</span><div><div class="lbl"><b>${kl}</b><span>${esc(fmt(n.dato, true))}${fmtTime(n.dato) ? ` kl. ${fmtTime(n.dato)}` : ""}</span></div><a class="t" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.tittel)}</a>${n.beskrivelse ? `<div class="m">${esc(n.beskrivelse.slice(0, 240))}</div>` : ""}</div></li>`; }).join("") : `<li>${empty("Ingen treff")}</li>`;
       $("#rS").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { u.kat = b.dataset.v; save(); render(); } });
     };
     $("#rq").addEventListener("input", debounce((e) => { u.q = e.target.value; save(); render(); }));
@@ -359,7 +366,7 @@
 
   // ---------- Høringer ----------
   const KILDE = { stortinget: ["Stortinget", "blue"], regjeringen: ["Regjeringen", "violet"], miljodirektoratet: ["Miljødirektoratet", "green"], operator: ["Operatør", "amber"] };
-  const horScope = (h) => ui.scope === "alle" || h.energi;
+  const horScope = (h) => (ui.scope === "alle" || h.energi) && stromOK(h);
   const aktuell = (h) => (h.frist ? h.frist >= TODAY : !!h.publisert && daysBetween(h.publisert, TODAY) <= 90);
   function buildHoringer() {
     const st = (D.horinger || []).map((h) => {
@@ -427,8 +434,12 @@
     render();
   }
 
+  function bindStrom(render) {
+    $("#stromSw")?.addEventListener("change", (e) => { ui.utenStrom = e.target.checked; save(); render(); });
+  }
   function bindScope(render) {
     $("#scopeSw")?.addEventListener("change", (e) => { ui.scope = e.target.checked ? "alle" : "energi"; save(); render(); });
+    bindStrom(render);
   }
 
   // ---------- Detaljark ----------
@@ -644,7 +655,7 @@
   function footer() {
     const k = Object.entries(D.kilder);
     $("#foot").innerHTML = `<details><summary>Om siden og datakildene</summary>
-      <p>Data hentes automatisk fra <a href="https://data.stortinget.no" target="_blank" rel="noopener">Stortingets åpne data</a>, Stortingets RSS-feeder (ubesvarte spørsmål og hovedtema Energi) , <a href="https://www.regjeringen.no/no/dokument/hoyringar/id1763/" target="_blank" rel="noopener">regjeringen.no</a> (nyheter og høringer fra Energidepartementet, og høringer om petroleum fra alle departementer), <a href="https://www.miljodirektoratet.no/hoeringer/" target="_blank" rel="noopener">Miljødirektoratets høringer</a> (olje og gass, energi og klima) og konsekvensutredninger fra <a href="https://www.equinor.com/no/baerekraft/konsekvensutredninger" target="_blank" rel="noopener">Equinor</a>, <a href="https://akerbp.com/var-virksomhet/" target="_blank" rel="noopener">Aker BP</a> og <a href="https://varenergi.no/no/var-virksomhet/konsekvensutredninger/" target="_blank" rel="noopener">Vår Energi</a>. Høringsfrister fra regjeringen.no står bare på selve høringssiden. Saker regnes som energisaker når de er merket med energitema av Stortinget, eller tittelen inneholder energirelaterte ord. Sist oppdatert ${esc(fmt(D.generert, true))} kl. ${esc(fmtTime(D.generert))}.</p>
+      <p>Data hentes automatisk fra <a href="https://data.stortinget.no" target="_blank" rel="noopener">Stortingets åpne data</a>, Stortingets RSS-feeder (ubesvarte spørsmål og hovedtema Energi) , <a href="https://www.regjeringen.no/no/dokument/hoyringar/id1763/" target="_blank" rel="noopener">regjeringen.no</a> (nyheter og høringer fra Energidepartementet, og høringer om petroleum fra alle departementer), <a href="https://www.miljodirektoratet.no/hoeringer/" target="_blank" rel="noopener">Miljødirektoratets høringer</a> (olje og gass, energi og klima) og konsekvensutredninger fra <a href="https://www.equinor.com/no/baerekraft/konsekvensutredninger" target="_blank" rel="noopener">Equinor</a>, <a href="https://akerbp.com/var-virksomhet/" target="_blank" rel="noopener">Aker BP</a> og <a href="https://varenergi.no/no/var-virksomhet/konsekvensutredninger/" target="_blank" rel="noopener">Vår Energi</a>, og nyheter fra <a href="https://www.offshorenorge.no/" target="_blank" rel="noopener">Offshore Norge</a> som handler om olje, gass, petroleum, brønner eller sokkelen. Høringsfrister fra regjeringen.no står bare på selve høringssiden. Saker regnes som energisaker når de er merket med energitema av Stortinget, eller tittelen inneholder energirelaterte ord. Sist oppdatert ${esc(fmt(D.generert, true))} kl. ${esc(fmtTime(D.generert))}.</p>
       <ul>${k.map(([n, v]) => `<li><span class="${v.ok ? "ok" : "err"}">${v.ok ? "✓" : "✗"}</span> ${esc(n)}${v.ok ? (v.antall !== null ? ` – ${v.antall}` : "") : ` – feil: ${esc(v.feil)}`}</li>`).join("")}</ul>
       <p>Abonner på nye hendelser med <a href="feed.xml">RSS-feeden</a>.</p></details>`;
   }

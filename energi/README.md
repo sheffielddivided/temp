@@ -40,6 +40,7 @@ energi/
 | Aker BP: `akerbp.com/wp-json/wp/v2/media` | KU-dokumenter med publiseringsdato (siste 18 mnd.) | WordPress-API |
 | Stortingets RSS «Aktuelt-saker» | aktuelt fra Stortinget om energi, og «Uke NN på Stortinget» | vises under Nyheter |
 | Stortingets RSS «Stortingsvedtak» | lenke til vedtaket i saker vi følger | |
+| Offshore Norge RSS (`offshorenorge.no/rss/rss-nyheter/`) | nyheter om olje og gass | bare saker der tittel eller ingress inneholder «olje», «gass», «petroleum», «brønn» eller «sokkel» (`OFFSHORE_RE`), siste 12 måneder; vises under Nyheter og i aktivitetsfeeden |
 
 ### Høringer fra regjeringen.no
 
@@ -106,6 +107,9 @@ bare når innholdet endres.
 - Temaene (Strøm og nett, Vindkraft, Havvind, Olje og gass, …) settes ut fra
   nøkkelord i `TEMA` i `fetch.py`. Juster listen der hvis noe treffer feil.
   `tests/test_fetch.py` har eksempler på treff som skal og ikke skal slå ut.
+- Bryteren «Skjul strøm og nett» skjuler alt med temaet «Strøm og nett»: saker,
+  spørsmål, høringer, kalender og aktivitet. Det gjelder også saker som har flere
+  temaer. Valget lagres i nettleseren.
 
 ## Oppdatering
 
