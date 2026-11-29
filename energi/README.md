@@ -106,6 +106,9 @@ bare når innholdet endres.
 - Temaene (Strøm og nett, Vindkraft, Havvind, Olje og gass, …) settes ut fra
   nøkkelord i `TEMA` i `fetch.py`. Juster listen der hvis noe treffer feil.
   `tests/test_fetch.py` har eksempler på treff som skal og ikke skal slå ut.
+- Bryteren «Skjul strøm og nett» skjuler alt med temaet «Strøm og nett»: saker,
+  spørsmål, høringer, kalender og aktivitet. Det gjelder også saker som har flere
+  temaer. Valget lagres i nettleseren.
 
 ## Oppdatering
 

@@ -80,6 +80,7 @@
   let D = null;
   const ui = Object.assign({
     scope: "energi",            // energi | alle
+    utenStrom: false,           // skjul saker med tema «Strøm og nett»
     sesjon: "alle",             // alle | cur | prev
     saker: { q: "", fase: "aktive", tema: "", dok: "", sort: "nyeste" },
     spm: { q: "", type: "", status: "", parti: "", andre: false, limit: 40 },
@@ -104,8 +105,11 @@
 
   // ---------- Utvalg ----------
   const inSession = (x) => ui.sesjon === "alle" || !x.sesjon || (ui.sesjon === "cur" ? x.sesjon === D.sesjon : x.sesjon !== D.sesjon);
-  const sakScope = (s) => ui.scope === "alle" || s.energi;
-  const spmScope = (q) => q.energiminister || ui.spm.andre;
+  const STROM = "Strøm og nett";
+  const temaOf = (x) => x.tema || D.sakById.get(x.sak_id)?.tema || D.spmById.get(x.spm_id)?.tema || [];
+  const stromOK = (x) => !ui.utenStrom || !temaOf(x).includes(STROM);
+  const sakScope = (s) => (ui.scope === "alle" || s.energi) && stromOK(s);
+  const spmScope = (q) => (q.energiminister || ui.spm.andre) && stromOK(q);
   const nextDate = (s) => {
     const d = s.datoer || {};
     return ["horingsfrist", "innstillingsfrist", "planlagt"].map((k) => [k, d[k]]).filter(([, v]) => v && v >= TODAY).sort((a, b) => a[1].localeCompare(b[1]))[0];
@@ -113,7 +117,8 @@
   const NEXT_LBL = { horingsfrist: "Høringsfrist", innstillingsfrist: "Innstillingsfrist", planlagt: "Behandles" };
 
   // ---------- Komponenter ----------
-  const scopeSwitch = (id = "scopeSw") => `<label class="switch" title="Vis også klima- og miljøsaker i Energi- og miljøkomiteen"><input type="checkbox" id="${id}" ${ui.scope === "alle" ? "checked" : ""}>Ta med klima og miljø</label>`;
+  const stromSwitch = () => `<label class="switch" title="Skjul saker, spørsmål og høringer med tema «Strøm og nett»"><input type="checkbox" id="stromSw" ${ui.utenStrom ? "checked" : ""}>Skjul strøm og nett</label>`;
+  const scopeSwitch = (id = "scopeSw") => `<div class="switches">${stromSwitch()}<label class="switch" title="Vis også klima- og miljøsaker i Energi- og miljøkomiteen"><input type="checkbox" id="${id}" ${ui.scope === "alle" ? "checked" : ""}>Ta med klima og miljø</label></div>`;
   const sesjonSel = () => `<select class="sel" id="sesSel" aria-label="Sesjon">
       <option value="alle" ${ui.sesjon === "alle" ? "selected" : ""}>Begge sesjoner</option>
       <option value="cur" ${ui.sesjon === "cur" ? "selected" : ""}>${esc(D.sesjon)}</option>
@@ -183,11 +188,11 @@
     const saker = D.saker.filter(sakScope);
     const aktive = saker.filter((s) => s.fase >= 0 && s.fase < 4);
     const beh = saker.filter((s) => s.fase === 4 && s.sesjon === D.sesjon);
-    const spm = D.sporsmal.filter((q) => q.energiminister && (q.sesjon === D.sesjon || !q.sesjon));
+    const spm = D.sporsmal.filter((q) => q.energiminister && stromOK(q) && (q.sesjon === D.sesjon || !q.sesjon));
     const venter = spm.filter((q) => q.status === "venter");
     const in14 = dayKey(new Date(today.getTime() + 14 * 864e5));
-    const kal = D.kalender.filter((c) => (ui.scope === "alle" || c.energi) && c.dato.slice(0, 10) <= in14);
-    const akt = D.aktivitet.filter((a) => ui.scope === "alle" || a.energi);
+    const kal = D.kalender.filter((c) => (ui.scope === "alle" || c.energi) && stromOK(c) && c.dato.slice(0, 10) <= in14);
+    const akt = D.aktivitet.filter((a) => (ui.scope === "alle" || a.energi) && stromOK(a));
     const nyh = D.nyheter.filter((n) => n.kategori === "nyhet").slice(0, 4);
     const fail = Object.entries(D.kilder).filter(([, v]) => !v.ok);
     const apneHor = D.hor.filter((h) => horScope(h) && h.frist && h.frist >= TODAY).sort((a, b) => a.frist.localeCompare(b.frist));
@@ -269,7 +274,7 @@
     const u = ui.spm;
     main.innerHTML = `
       <div class="page-head"><div><h1>Spørsmål</h1><p>Skriftlige spørsmål, spørretimen og interpellasjoner til energiministeren.</p></div>
-        <label class="switch"><input type="checkbox" id="andreSw" ${u.andre ? "checked" : ""}>Energispørsmål til andre statsråder</label></div>
+        <div class="switches">${stromSwitch()}<label class="switch"><input type="checkbox" id="andreSw" ${u.andre ? "checked" : ""}>Energispørsmål til andre statsråder</label></div></div>
       <div class="layout-side">
         <div>
           <div class="toolbar">${searchBox("qq", u.q, "Søk i spørsmål eller representant …")}${sesjonSel()}</div>
@@ -317,6 +322,7 @@
     $("#qq").addEventListener("input", debounce((e) => { u.q = e.target.value; u.limit = 40; save(); render(); }));
     $("#sesSel").addEventListener("change", (e) => { ui.sesjon = e.target.value; save(); render(); });
     $("#andreSw").addEventListener("change", (e) => { u.andre = e.target.checked; save(); render(); });
+    bindStrom(render);
     $("#qMore").addEventListener("click", () => { u.limit += 40; render(); });
     render();
   }
@@ -328,7 +334,7 @@
       <div id="kSeg" style="margin-bottom:12px"></div>
       <section class="panel flush" id="kList"></section>`;
     const render = () => {
-      const base = D.kalender.filter((c) => ui.scope === "alle" || c.energi);
+      const base = D.kalender.filter((c) => (ui.scope === "alle" || c.energi) && stromOK(c));
       const n = (t) => base.filter((c) => !t || c.type === t).length;
       $("#kSeg").innerHTML = seg("kS", [["", "Alt", n("")], ["horing", "Høringer", n("horing")], ["frist", "Frister", n("frist")], ["plenum", "Stortinget", n("plenum")], ["minister", "Statsråden", n("minister")]], u.type);
       $("#kList").innerHTML = calDays(base.filter((c) => !u.type || c.type === u.type));
@@ -359,7 +365,7 @@
 
   // ---------- Høringer ----------
   const KILDE = { stortinget: ["Stortinget", "blue"], regjeringen: ["Regjeringen", "violet"], miljodirektoratet: ["Miljødirektoratet", "green"], operator: ["Operatør", "amber"] };
-  const horScope = (h) => ui.scope === "alle" || h.energi;
+  const horScope = (h) => (ui.scope === "alle" || h.energi) && stromOK(h);
   const aktuell = (h) => (h.frist ? h.frist >= TODAY : !!h.publisert && daysBetween(h.publisert, TODAY) <= 90);
   function buildHoringer() {
     const st = (D.horinger || []).map((h) => {
@@ -427,8 +433,12 @@
     render();
   }
 
+  function bindStrom(render) {
+    $("#stromSw")?.addEventListener("change", (e) => { ui.utenStrom = e.target.checked; save(); render(); });
+  }
   function bindScope(render) {
     $("#scopeSw")?.addEventListener("change", (e) => { ui.scope = e.target.checked ? "alle" : "energi"; save(); render(); });
+    bindStrom(render);
   }
 
   // ---------- Detaljark ----------
