@@ -40,6 +40,7 @@ energi/
 | Aker BP: `akerbp.com/wp-json/wp/v2/media` | KU-dokumenter med publiseringsdato (siste 18 mnd.) | WordPress-API |
 | Stortingets RSS «Aktuelt-saker» | aktuelt fra Stortinget om energi, og «Uke NN på Stortinget» | vises under Nyheter |
 | Stortingets RSS «Stortingsvedtak» | lenke til vedtaket i saker vi følger | |
+| Offshore Norge RSS (`offshorenorge.no/rss/rss-nyheter/`) | nyheter om olje og gass | bare saker der tittel eller ingress inneholder «olje», «gass», «petroleum», «brønn» eller «sokkel» (`OFFSHORE_RE`), siste 12 måneder; vises under Nyheter og i aktivitetsfeeden |
 
 ### Høringer fra regjeringen.no
 
